@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="de">
+<title>100 gefragt</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="100 gefragt"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json">
+<script>try{const t=JSON.parse(localStorage.getItem('h_theme'));if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<style>
+:root{--bg:#fff;--ink:#111;--mute:#6e6e73;--soft:#f2f2f4;--acc:#2447d8;--bad:#d32f2f;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#000;--ink:#f5f5f7;--mute:#98989d;--soft:#1c1c1e;--acc:#5b7cff;--bad:#ff6b60}}
+:root[data-theme=dark]{--bg:#000;--ink:#f5f5f7;--mute:#98989d;--soft:#1c1c1e;--acc:#5b7cff;--bad:#ff6b60;color-scheme:dark}
+:root[data-theme=light]{color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 -apple-system,system-ui,sans-serif}
+main{max-width:440px;margin:auto;padding:calc(20px + env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom))}
+h1{margin:0 0 24px;font-size:.95rem;color:var(--mute)}
+h2{margin:0 0 18px;font-size:1.5rem;line-height:1.2}
+input,button{font:inherit;width:100%;min-height:52px;margin:4px 0;padding:0 16px;border:0;border-radius:12px;background:var(--soft);color:var(--ink);-webkit-appearance:none}
+button{font-weight:600;cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.4;cursor:default}
+button.p{background:var(--ink);color:var(--bg)}
+.row{display:flex;gap:8px}
+.lbl{margin:20px 0 0;font-size:.85rem;color:var(--mute)}
+.seg button{min-height:40px;padding:0;font-size:.9rem}
+[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.team{flex:1;padding:8px 12px;border-radius:12px;background:var(--soft);border:2px solid transparent;overflow-wrap:anywhere}
+.team.on{border-color:var(--acc)}
+.team b{display:block;font-size:1.8rem}
+.tile{display:flex;justify-content:space-between;align-items:center;text-align:left;min-height:52px}
+.tile.open{background:var(--acc);color:#fff;opacity:1}
+.tile.peek{color:var(--mute)}
+.tile.miss{opacity:1;color:var(--mute)}
+.info{display:flex;justify-content:space-between;margin:14px 0}
+.x{color:var(--bad);font-size:1.5rem;font-weight:800;letter-spacing:.15em}
+button.bad{background:var(--bad);color:#fff}
+.hint{color:var(--mute);font-size:.9rem}
+</style>
+<main><h1>Wir haben 100 Leute gefragt …</h1><div id="app"></div></main>
+<script src="fragen.js"></script>
+<script>
+const $=s=>document.querySelector(s),app=$('#app');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem('h_'+k));localStorage.setItem('h_'+k,JSON.stringify(v))}catch(e){return null}};
+const on=(id,f)=>{const e=$('#'+id);if(e)e.onclick=f};
+function theme(t){if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme}
+const seg=(id,label,opts,cur)=>`<p class="lbl">${label}</p><div class="row seg" id="${id}">`+opts.map(([v,t])=>`<button data-v="${v}" aria-pressed="${v===cur}">${t}</button>`).join('')+'</div>';
+const pick=(id,f)=>document.querySelectorAll('#'+id+' button').forEach(b=>b.onclick=()=>{f(b.dataset.v);document.querySelectorAll('#'+id+' button').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+
+let G,history=[];
+function home(){
+const names=store('names')||['',''],rounds=[3,5,7].includes(store('rounds'))?store('rounds'):5,t=['light','dark'].includes(store('theme'))?store('theme'):'auto';
+app.innerHTML=`<h2>Zwei Teams, sechs Antworten. Wer kennt die häufigsten?</h2><input id="a" maxlength="18" placeholder="Name Team 1" aria-label="Name Team 1" value="${esc(names[0])}"><input id="b" maxlength="18" placeholder="Name Team 2" aria-label="Name Team 2" value="${esc(names[1])}"><button class="p" id="go">Spiel starten</button>`+seg('rnd','Runden',[[3,3],[5,5],[7,7]],rounds)+seg('thm','Farbschema',[['auto','Auto'],['light','Hell'],['dark','Dunkel']],t)+'<p class="hint">Eine Person ist Spielleiter und hält das Handy.</p>';
+let n=rounds;pick('rnd',v=>{n=+v;store('rounds',n)});pick('thm',v=>{store('theme',v);theme(v)});
+on('go',()=>{const nm=[$('#a').value.trim(),$('#b').value.trim()];store('names',nm);start([nm[0]||'Team 1',nm[1]||'Team 2'],n)})}
+
+function nextQ(){let used=store('used')||[];if(used.length>=FRAGEN.length)used=[];let i;do i=Math.random()*FRAGEN.length|0;while(used.includes(i));used.push(i);store('used',used);return FRAGEN[i]}
+function start(names,rounds){G={names,score:[0,0],rounds,r:0};newRound()}
+function newRound(){const[frage,antworten]=nextQ();G.r++;history=[];
+Object.assign(G,{frage,antworten,open:[],pot:0,strikes:0,team:(G.r-1)%2,steal:false,winner:null});draw()}
+
+const snap=()=>history.push(JSON.stringify({open:G.open,pot:G.pot,strikes:G.strikes,team:G.team,steal:G.steal,winner:G.winner,score:G.score}));
+function finish(team){G.winner=team;G.score[team]+=G.pot}
+function correct(i){if(G.winner!==null||G.open.includes(i))return;snap();G.open.push(i);G.pot+=G.antworten[i][1];
+if(G.steal||G.open.length===G.antworten.length)finish(G.team);draw()}
+function wrong(){if(G.winner!==null)return;snap();
+if(G.steal)finish(1-G.team);else if(++G.strikes===3){G.steal=true;G.team=1-G.team}draw()}
+function undo(){Object.assign(G,JSON.parse(history.pop()));draw()}
+
+function draw(peek){const over=G.winner!==null;
+const teams=G.names.map((n,i)=>`<div class="team ${i===(over?G.winner:G.team)?'on':''}">${esc(n)}<b>${G.score[i]}</b></div>`).join('');
+const status=over?`${esc(G.names[G.winner])} bekommt ${G.pot} Punkte.`:G.steal?`${esc(G.names[G.team])}: ein Versuch zum Klauen!`:`${esc(G.names[G.team])} ist dran.`;
+const tiles=G.antworten.map(([a,p],i)=>{const o=G.open.includes(i),show=o||over||peek;return`<button class="tile ${o?'open':over?'miss':peek?'peek':''}" data-i="${i}" ${o||over?'disabled':''}><span>${i+1}. ${show?esc(a):'• • •'}</span><b>${show?p:''}</b></button>`}).join('');
+app.innerHTML=`<div class="row">${teams}</div><p class="lbl">Runde ${G.r} von ${G.rounds}</p><h2>${esc(G.frage)}</h2>${tiles}<div class="info"><span>Topf: <b>${G.pot}</b></span><span class="x" aria-label="${G.strikes} Fehler">${'✕'.repeat(G.strikes)}</span></div><p role="status"><b>${status}</b></p>`+
+(over?`<button class="p" id="next">${G.r<G.rounds?'Nächste Runde':'Endstand anzeigen'}</button>`:`<button class="bad" id="no">✕ Falsche Antwort</button><button id="peek">${peek?'Antworten verdecken':'Spickzettel für Spielleiter'}</button>`)+
+`<div class="row"><button id="undo" ${history.length?'':'disabled'}>Rückgängig</button><button id="quit">Beenden</button></div>`;
+document.querySelectorAll('.tile').forEach(b=>b.onclick=()=>correct(+b.dataset.i));
+on('no',wrong);on('peek',()=>draw(!peek));on('undo',undo);on('next',()=>G.r<G.rounds?newRound():end());on('quit',()=>{if(confirm('Spiel wirklich beenden?'))home()})}
+
+function end(){const[a,b]=G.score,title=a===b?'Unentschieden!':esc(G.names[a>b?0:1])+' gewinnt!';
+app.innerHTML=`<h2>${title}</h2><div class="row">${G.names.map((n,i)=>`<div class="team">${esc(n)}<b>${G.score[i]}</b></div>`).join('')}</div><button class="p" id="again">Revanche</button><button id="home">Zur Startseite</button>`;
+on('again',()=>start(G.names,G.rounds));on('home',home)}
+
+home();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
